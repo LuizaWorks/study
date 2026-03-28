@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>StudyRecall Pro</title>
+  <meta name="theme-color" content="#6c63ff">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js')
+          .catch(e => console.warn('SW error:', e));
+      });
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+             sendPasswordResetEmail, onAuthStateChanged, signOut, updateProfile }
+      from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, addDoc, getDocs,
+             updateDoc, deleteDoc, query, where, orderBy, onSnapshot, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // =============================================
+    // 🔥 CONFIGURE SEU FIREBASE AQUI
+    // Crie um projeto em https://console.firebase.google.com
+    // Vá em "Adicionar app" > Web, copie o firebaseConfig e cole aqui:
+    // =============================================
+    const firebaseConfig = {
+      apiKey: "SUA_API_KEY",
+      authDomain: "SEU_PROJETO.firebaseapp.com",
+      projectId: "SEU_PROJETO_ID",
+      storageBucket: "SEU_PROJETO.appspot.com",
+      messagingSenderId: "SEU_SENDER_ID",
+      appId: "SEU_APP_ID"
+    };
+    // =============================================
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Expõe globalmente para o script.js usar
+    window._fb = { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendPasswordResetEmail, onAuthStateChanged, signOut, updateProfile,
+      doc, setDoc, getDoc, collection, addDoc, getDocs, updateDoc, deleteDoc,
+      query, where, orderBy, onSnapshot, serverTimestamp };
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- =========================================================
+     TELAS DE AUTENTICAÇÃO
+     ========================================================= -->
+<div id="auth-screen" class="auth-screen">
+  <div class="auth-bg">
+    <div class="auth-orb orb1"></div>
+    <div class="auth-orb orb2"></div>
+    <div class="auth-orb orb3"></div>
+  </div>
+  <div class="auth-card">
+    <div class="auth-logo">
+      <i class="fas fa-brain"></i>
+      <span>StudyRecall</span>
+      <sup>PRO</sup>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="panel-login" class="auth-panel">
+      <h2>Bem-vindo de volta</h2>
+      <p class="auth-sub">Entre na sua conta para continuar estudando</p>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="login-email" placeholder="seu@email.com">
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input type="password" id="login-pass" placeholder="••••••••">
+      </div>
+      <div class="auth-error hidden" id="login-error"></div>
+      <button class="btn-auth" onclick="App.login()">Entrar <i class="fas fa-arrow-right"></i></button>
+      <div class="auth-links">
+        <span onclick="App.showPanel('forgot')">Esqueci minha senha</span>
+        <span onclick="App.showPanel('register')">Criar conta</span>
+      </div>
+    </div>
+
+    <!-- CADASTRO -->
+    <div id="panel-register" class="auth-panel hidden">
+      <h2>Criar conta</h2>
+      <p class="auth-sub">Comece sua jornada de estudos</p>
+      <div class="form-group">
+        <label>Nome completo</label>
+        <input type="text" id="reg-name" placeholder="Seu nome">
+      </div>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="reg-email" placeholder="seu@email.com">
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input type="password" id="reg-pass" placeholder="Mínimo 6 caracteres">
+      </div>
+      <div class="auth-error hidden" id="reg-error"></div>
+      <button class="btn-auth" onclick="App.register()">Criar conta <i class="fas fa-user-plus"></i></button>
+      <div class="auth-links">
+        <span onclick="App.showPanel('login')">Já tenho conta</span>
+      </div>
+    </div>
+
+    <!-- RECUPERAR SENHA -->
+    <div id="panel-forgot" class="auth-panel hidden">
+      <h2>Recuperar senha</h2>
+      <p class="auth-sub">Enviaremos um link para o seu e-mail</p>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="forgot-email" placeholder="seu@email.com">
+      </div>
+      <div class="auth-error hidden" id="forgot-error"></div>
+      <div class="auth-success hidden" id="forgot-ok">E-mail enviado! Verifique sua caixa de entrada.</div>
+      <button class="btn-auth" onclick="App.forgotPassword()">Enviar link <i class="fas fa-envelope"></i></button>
+      <div class="auth-links">
+        <span onclick="App.showPanel('login')">Voltar ao login</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     APP PRINCIPAL
+     ========================================================= -->
+<div id="app-screen" class="app-screen hidden">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-brand">
+      <i class="fas fa-brain"></i>
+      <span>StudyRecall</span>
+    </div>
+    <div class="sidebar-user">
+      <div class="user-avatar" id="sidebar-avatar">?</div>
+      <div>
+        <div class="user-name" id="sidebar-name">Usuário</div>
+        <div class="user-xp" id="sidebar-xp">Nível 1 · 0 XP</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <a class="nav-item active" data-view="dashboard" onclick="App.nav('dashboard')">
+        <i class="fas fa-chart-line"></i><span>Dashboard</span>
+      </a>
+      <a class="nav-item" data-view="study" onclick="App.nav('study')">
+        <i class="fas fa-brain"></i><span>Estudar</span>
+      </a>
+      <a class="nav-item" data-view="content" onclick="App.nav('content')">
+        <i class="fas fa-plus-circle"></i><span>Conteúdo</span>
+      </a>
+      <a class="nav-item" data-view="pomodoro" onclick="App.nav('pomodoro')">
+        <i class="fas fa-clock"></i><span>Pomodoro</span>
+      </a>
+      <a class="nav-item" data-view="agenda" onclick="App.nav('agenda')">
+        <i class="fas fa-calendar-alt"></i><span>Agenda</span>
+      </a>
+      <a class="nav-item" data-view="goals" onclick="App.nav('goals')">
+        <i class="fas fa-trophy"></i><span>Metas</span>
+      </a>
+      <a class="nav-item" data-view="history" onclick="App.nav('history')">
+        <i class="fas fa-chart-bar"></i><span>Histórico</span>
+      </a>
+      <a class="nav-item" data-view="profile" onclick="App.nav('profile')">
+        <i class="fas fa-user"></i><span>Perfil</span>
+      </a>
+      <a class="nav-item" data-view="settings" onclick="App.nav('settings')">
+        <i class="fas fa-cog"></i><span>Configurações</span>
+      </a>
+    </nav>
+    <button class="btn-logout" onclick="App.logout()"><i class="fas fa-sign-out-alt"></i> Sair</button>
+  </aside>
+
+  <!-- OVERLAY MOBILE -->
+  <div class="sidebar-overlay" id="sidebar-overlay" onclick="App.closeSidebar()"></div>
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <button class="menu-toggle" onclick="App.toggleSidebar()">
+      <i class="fas fa-bars"></i>
+    </button>
+    <div class="topbar-title" id="topbar-title">Dashboard</div>
+    <div class="topbar-actions">
+      <div class="notif-bell" onclick="App.toggleNotifs()">
+        <i class="fas fa-bell"></i>
+        <span class="notif-badge hidden" id="notif-badge">0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- PAINEL DE NOTIFICAÇÕES -->
+  <div class="notif-panel hidden" id="notif-panel">
+    <div class="notif-header"><strong>Notificações</strong><span onclick="App.clearNotifs()">Limpar</span></div>
+    <div id="notif-list"><p class="notif-empty">Nenhuma notificação</p></div>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- ===== DASHBOARD ===== -->
+    <section id="view-dashboard" class="view active">
+      <div class="view-header">
+        <h1>Olá, <span id="dash-name" class="accent">Estudante</span> 👋</h1>
+        <p id="dash-date" class="sub"></p>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card" data-color="purple">
+          <div class="stat-icon"><i class="fas fa-layer-group"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-total">0</span>
+            <span class="stat-label">Total de Cards</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="green">
+          <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-hits">0</span>
+            <span class="stat-label">Acertos</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="red">
+          <div class="stat-icon"><i class="fas fa-times-circle"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-miss">0</span>
+            <span class="stat-label">Erros</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="blue">
+          <div class="stat-icon"><i class="fas fa-bullseye"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-pct">0%</span>
+            <span class="stat-label">Precisão</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="orange">
+          <div class="stat-icon"><i class="fas fa-fire"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-streak">0</span>
+            <span class="stat-label">Dias seguidos</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="teal">
+          <div class="stat-icon"><i class="fas fa-clock"></i></div>
+          <div class="stat-info">
+            <span class="stat-val" id="dash-time">0h</span>
+            <span class="stat-label">Tempo estudado</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass-card">
+          <h3><i class="fas fa-chart-line"></i> Progresso Semanal</h3>
+          <canvas id="chart-weekly" height="160"></canvas>
+        </div>
+        <div class="glass-card">
+          <h3><i class="fas fa-chart-pie"></i> Acertos vs Erros</h3>
+          <canvas id="chart-pie" height="160"></canvas>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass-card">
+          <h3><i class="fas fa-tasks"></i> Metas do Dia</h3>
+          <div id="dash-goals-list"></div>
+        </div>
+        <div class="glass-card">
+          <h3><i class="fas fa-calendar-check"></i> Tarefas Próximas</h3>
+          <div id="dash-agenda-list"></div>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <h3><i class="fas fa-book"></i> Cards por Disciplina</h3>
+        <div id="dash-disciplines"></div>
+      </div>
+    </section>
+
+    <!-- ===== ESTUDAR ===== -->
+    <section id="view-study" class="view hidden">
+      <!-- Seleção de modo -->
+      <div id="study-selector">
+        <div class="view-header">
+          <h1>Área de Estudos</h1>
+          <p class="sub">Escolha como você quer estudar hoje</p>
+        </div>
+        <div class="study-filters">
+          <div class="form-group">
+            <label>Disciplina</label>
+            <select id="study-discipline">
+              <option value="">Todas as disciplinas</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Dificuldade</label>
+            <select id="study-difficulty">
+              <option value="">Todas</option>
+              <option value="facil">Fácil</option>
+              <option value="medio">Médio</option>
+              <option value="dificil">Difícil</option>
+            </select>
+          </div>
+        </div>
+        <div id="study-counters" class="study-counters"></div>
+        <div class="study-modes">
+          <div class="mode-card" onclick="App.startStudy('flashcard')">
+            <div class="mode-icon"><i class="fas fa-clone"></i></div>
+            <div class="mode-info">
+              <h4>Flashcards</h4>
+              <p>Clique para revelar a resposta</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+          <div class="mode-card" onclick="App.startStudy('quiz')">
+            <div class="mode-icon"><i class="fas fa-list-ul"></i></div>
+            <div class="mode-info">
+              <h4>Quiz</h4>
+              <p>Múltipla escolha</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+          <div class="mode-card" onclick="App.startStudy('review')">
+            <div class="mode-icon"><i class="fas fa-redo"></i></div>
+            <div class="mode-info">
+              <h4>Revisão</h4>
+              <p>Cards marcados para revisão</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+          <div class="mode-card" onclick="App.startStudy('hard')">
+            <div class="mode-icon"><i class="fas fa-fire"></i></div>
+            <div class="mode-info">
+              <h4>Difíceis</h4>
+              <p>Apenas cards difíceis</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+          <div class="mode-card" onclick="App.startStudy('quick')">
+            <div class="mode-icon"><i class="fas fa-bolt"></i></div>
+            <div class="mode-info">
+              <h4>Treino Rápido</h4>
+              <p>10 cards aleatórios</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+          <div class="mode-card" onclick="App.startStudy('exam')">
+            <div class="mode-icon"><i class="fas fa-graduation-cap"></i></div>
+            <div class="mode-info">
+              <h4>Modo Prova</h4>
+              <p>Sem dicas, sem pular</p>
+            </div>
+            <i class="fas fa-chevron-right mode-arrow"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sessão de estudo ativa -->
+      <div id="study-session" class="hidden">
+        <div class="session-header">
+          <button onclick="App.endSession()" class="btn-back"><i class="fas fa-arrow-left"></i></button>
+          <div class="session-info">
+            <span id="session-mode-label">Flashcards</span>
+            <span id="session-progress">0/0</span>
+          </div>
+          <div class="session-score">
+            <span class="score-hit" id="session-hits">0</span> /
+            <span class="score-miss" id="session-miss">0</span>
+          </div>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="session-bar" style="width:0%"></div>
+        </div>
+
+        <!-- FLASHCARD -->
+        <div id="fc-area" class="fc-area hidden">
+          <div class="flashcard" id="flashcard" onclick="App.flipCard()">
+            <div class="fc-inner" id="fc-inner">
+              <div class="fc-front">
+                <div class="fc-label">PERGUNTA</div>
+                <div class="fc-text" id="fc-front-text"></div>
+                <div class="fc-hint">Toque para revelar</div>
+              </div>
+              <div class="fc-back">
+                <div class="fc-label" style="color:var(--success)">RESPOSTA</div>
+                <div class="fc-text" id="fc-back-text"></div>
+              </div>
+            </div>
+          </div>
+          <div class="fc-meta" id="fc-meta"></div>
+          <div class="fc-actions hidden" id="fc-actions">
+            <button class="fc-btn miss" onclick="App.vote(false)"><i class="fas fa-times"></i> Errei</button>
+            <button class="fc-btn skip" onclick="App.skipCard()"><i class="fas fa-forward"></i> Pular</button>
+            <button class="fc-btn hit" onclick="App.vote(true)"><i class="fas fa-check"></i> Acertei</button>
+          </div>
+          <div id="fc-difficulty-btns" class="diff-btns">
+            <span>Marcar dificuldade:</span>
+            <button onclick="App.setCardDiff('facil')">😊 Fácil</button>
+            <button onclick="App.setCardDiff('medio')">😐 Médio</button>
+            <button onclick="App.setCardDiff('dificil')">😓 Difícil</button>
+          </div>
+        </div>
+
+        <!-- QUIZ -->
+        <div id="quiz-area" class="hidden">
+          <div class="quiz-question glass-card">
+            <div class="quiz-num" id="quiz-num">1/10</div>
+            <p id="quiz-question-text" class="quiz-text"></p>
+          </div>
+          <div id="quiz-options-list" class="quiz-options"></div>
+          <button class="btn-primary hidden" id="quiz-next" onclick="App.nextCard()">Próxima <i class="fas fa-arrow-right"></i></button>
+        </div>
+
+      </div>
+
+      <!-- Resultado final da sessão -->
+      <div id="study-result" class="hidden">
+        <div class="result-card glass-card">
+          <div class="result-emoji" id="result-emoji">🎉</div>
+          <h2>Sessão Concluída!</h2>
+          <div class="result-stats">
+            <div><span id="res-total">0</span><label>Total</label></div>
+            <div><span id="res-hits">0</span><label>Acertos</label></div>
+            <div><span id="res-miss">0</span><label>Erros</label></div>
+            <div><span id="res-pct">0%</span><label>Precisão</label></div>
+          </div>
+          <div class="result-xp" id="result-xp">+50 XP</div>
+          <button class="btn-primary" onclick="App.nav('study')">Nova Sessão</button>
+          <button class="btn-secondary" onclick="App.nav('dashboard')">Dashboard</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== CONTEÚDO ===== -->
+    <section id="view-content" class="view hidden">
+      <div class="view-header">
+        <h1>Gerenciar Conteúdo</h1>
+      </div>
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="disciplines" onclick="App.switchTab(this,'disciplines')">Disciplinas</button>
+        <button class="tab-btn" data-tab="flashcards" onclick="App.switchTab(this,'flashcards')">Flashcards</button>
+        <button class="tab-btn" data-tab="quizzes" onclick="App.switchTab(this,'quizzes')">Quizzes</button>
+        <button class="tab-btn" data-tab="notes" onclick="App.switchTab(this,'notes')">Anotações</button>
+      </div>
+
+      <!-- Disciplinas -->
+      <div id="tab-disciplines" class="tab-content active">
+        <button class="btn-primary btn-add" onclick="App.openModal('modal-discipline')">
+          <i class="fas fa-plus"></i> Nova Disciplina
+        </button>
+        <div id="list-disciplines" class="item-list"></div>
+      </div>
+
+      <!-- Flashcards -->
+      <div id="tab-flashcards" class="tab-content hidden">
+        <div class="list-header">
+          <button class="btn-primary btn-add" onclick="App.openModal('modal-flashcard')">
+            <i class="fas fa-plus"></i> Novo Flashcard
+          </button>
+          <select id="filter-fc-disc" onchange="App.renderFlashcards()" class="filter-select">
+            <option value="">Todas as disciplinas</option>
+          </select>
+        </div>
+        <div id="list-flashcards" class="item-list"></div>
+      </div>
+
+      <!-- Quizzes -->
+      <div id="tab-quizzes" class="tab-content hidden">
+        <button class="btn-primary btn-add" onclick="App.openModal('modal-quiz')">
+          <i class="fas fa-plus"></i> Novo Quiz
+        </button>
+        <div id="list-quizzes" class="item-list"></div>
+      </div>
+
+      <!-- Anotações -->
+      <div id="tab-notes" class="tab-content hidden">
+        <button class="btn-primary btn-add" onclick="App.openModal('modal-note')">
+          <i class="fas fa-plus"></i> Nova Anotação
+        </button>
+        <div id="list-notes" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- ===== POMODORO ===== -->
+    <section id="view-pomodoro" class="view hidden">
+      <div class="view-header">
+        <h1>Pomodoro</h1>
+        <p class="sub">Foque e seja mais produtivo</p>
+      </div>
+      <div class="pomo-container">
+        <div class="pomo-mode-tabs">
+          <button class="pomo-tab active" id="ptab-focus" onclick="App.setPomoMode('focus')">Foco</button>
+          <button class="pomo-tab" id="ptab-short" onclick="App.setPomoMode('short')">Pausa Curta</button>
+          <button class="pomo-tab" id="ptab-long" onclick="App.setPomoMode('long')">Pausa Longa</button>
+        </div>
+        <div class="pomo-circle-wrap">
+          <svg class="pomo-ring" viewBox="0 0 220 220">
+            <circle class="ring-bg" cx="110" cy="110" r="100"/>
+            <circle class="ring-fill" id="pomo-ring-fill" cx="110" cy="110" r="100"/>
+          </svg>
+          <div class="pomo-time" id="pomo-time">25:00</div>
+          <div class="pomo-label" id="pomo-label">Foco</div>
+        </div>
+        <div class="pomo-controls">
+          <button class="pomo-btn" id="pomo-start-btn" onclick="App.togglePomo()">
+            <i class="fas fa-play"></i>
+          </button>
+          <button class="pomo-btn secondary" onclick="App.resetPomo()">
+            <i class="fas fa-redo"></i>
+          </button>
+        </div>
+        <div class="pomo-sessions">
+          <span id="pomo-session-count">0 sessões hoje</span>
+        </div>
+        <div class="pomo-settings glass-card">
+          <h4><i class="fas fa-sliders-h"></i> Personalizar Tempos</h4>
+          <div class="pomo-inputs">
+            <div class="pomo-input-group">
+              <label>Foco (min)</label>
+              <input type="number" id="pomo-focus-min" value="25" min="1" max="60" onchange="App.updatePomoTimes()">
+            </div>
+            <div class="pomo-input-group">
+              <label>Pausa curta</label>
+              <input type="number" id="pomo-short-min" value="5" min="1" max="30" onchange="App.updatePomoTimes()">
+            </div>
+            <div class="pomo-input-group">
+              <label>Pausa longa</label>
+              <input type="number" id="pomo-long-min" value="15" min="1" max="60" onchange="App.updatePomoTimes()">
+            </div>
+          </div>
+        </div>
+        <div class="glass-card">
+          <h4><i class="fas fa-history"></i> Histórico de Sessões</h4>
+          <div id="pomo-history-list" class="pomo-history"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== AGENDA ===== -->
+    <section id="view-agenda" class="view hidden">
+      <div class="view-header">
+        <h1>Agenda</h1>
+        <button class="btn-primary" onclick="App.openModal('modal-task')">
+          <i class="fas fa-plus"></i> Nova Tarefa
+        </button>
+      </div>
+      <div class="agenda-filters">
+        <button class="filter-btn active" onclick="App.filterAgenda(this,'all')">Todas</button>
+        <button class="filter-btn" onclick="App.filterAgenda(this,'pending')">Pendentes</button>
+        <button class="filter-btn" onclick="App.filterAgenda(this,'done')">Concluídas</button>
+        <button class="filter-btn" onclick="App.filterAgenda(this,'late')">Atrasadas</button>
+      </div>
+      <div id="agenda-list" class="agenda-list"></div>
+    </section>
+
+    <!-- ===== METAS ===== -->
+    <section id="view-goals" class="view hidden">
+      <div class="view-header">
+        <h1>Metas & Gamificação</h1>
+      </div>
+      <div class="xp-banner glass-card">
+        <div class="xp-level" id="xp-level-badge">Nível 1</div>
+        <div class="xp-info">
+          <div class="xp-name" id="xp-rank-name">Iniciante</div>
+          <div class="xp-bar-wrap">
+            <div class="xp-bar-fill" id="xp-bar-fill" style="width:0%"></div>
+          </div>
+          <div class="xp-numbers"><span id="xp-current">0 XP</span> / <span id="xp-next">100 XP</span></div>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <h3><i class="fas fa-star"></i> Metas Diárias</h3>
+        <div id="daily-goals-list"></div>
+      </div>
+
+      <div class="glass-card">
+        <h3><i class="fas fa-calendar-week"></i> Metas Semanais</h3>
+        <div id="weekly-goals-list"></div>
+      </div>
+
+      <div class="glass-card">
+        <h3><i class="fas fa-medal"></i> Conquistas</h3>
+        <div id="achievements-grid" class="achievements-grid"></div>
+      </div>
+    </section>
+
+    <!-- ===== HISTÓRICO ===== -->
+    <section id="view-history" class="view hidden">
+      <div class="view-header">
+        <h1>Histórico & Evolução</h1>
+      </div>
+      <div class="period-selector">
+        <button class="period-btn active" onclick="App.setPeriod(this,7)">7 dias</button>
+        <button class="period-btn" onclick="App.setPeriod(this,14)">14 dias</button>
+        <button class="period-btn" onclick="App.setPeriod(this,30)">30 dias</button>
+      </div>
+      <div class="dash-grid">
+        <div class="glass-card">
+          <h3>Estudo por dia</h3>
+          <canvas id="chart-history-daily" height="160"></canvas>
+        </div>
+        <div class="glass-card">
+          <h3>Acertos vs Erros</h3>
+          <canvas id="chart-history-pie" height="160"></canvas>
+        </div>
+      </div>
+      <div class="glass-card">
+        <h3>Disciplinas mais estudadas</h3>
+        <canvas id="chart-disciplines" height="140"></canvas>
+      </div>
+      <div class="glass-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>Sessões Pomodoro</h3>
+          <span id="hist-pomo-total" class="stat-badge">0 sessões</span>
+        </div>
+        <div id="hist-pomo-list" class="pomo-history"></div>
+      </div>
+      <div class="export-btns">
+        <button class="btn-secondary" onclick="App.exportHistory()">
+          <i class="fas fa-download"></i> Exportar Histórico
+        </button>
+        <button class="btn-secondary" onclick="App.exportBackup()">
+          <i class="fas fa-cloud-download-alt"></i> Backup JSON
+        </button>
+      </div>
+    </section>
+
+    <!-- ===== PERFIL ===== -->
+    <section id="view-profile" class="view hidden">
+      <div class="view-header">
+        <h1>Perfil</h1>
+      </div>
+      <div class="profile-card glass-card">
+        <div class="profile-avatar-wrap">
+          <div class="profile-avatar" id="profile-avatar">?</div>
+        </div>
+        <div class="profile-fields">
+          <div class="form-group">
+            <label>Nome</label>
+            <input type="text" id="prof-name" placeholder="Seu nome">
+          </div>
+          <div class="form-group">
+            <label>Curso</label>
+            <input type="text" id="prof-course" placeholder="Ex: Administração">
+          </div>
+          <div class="form-group">
+            <label>Semestre</label>
+            <input type="text" id="prof-semester" placeholder="Ex: 3º semestre">
+          </div>
+          <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" id="prof-email" disabled>
+          </div>
+        </div>
+        <div class="profile-stats-row">
+          <div><span id="prof-days">0</span><label>Dias usando</label></div>
+          <div><span id="prof-cards">0</span><label>Cards criados</label></div>
+          <div><span id="prof-sessions">0</span><label>Sessões</label></div>
+        </div>
+        <button class="btn-primary" onclick="App.saveProfile()">Salvar Perfil</button>
+      </div>
+    </section>
+
+    <!-- ===== CONFIGURAÇÕES ===== -->
+    <section id="view-settings" class="view hidden">
+      <div class="view-header">
+        <h1>Configurações</h1>
+      </div>
+
+      <div class="glass-card settings-section">
+        <h3><i class="fas fa-palette"></i> Tema e Aparência</h3>
+        <div class="theme-row">
+          <label>Modo:</label>
+          <div class="toggle-group">
+            <button class="toggle-btn active" id="theme-dark" onclick="App.setTheme('dark')">🌙 Escuro</button>
+            <button class="toggle-btn" id="theme-light" onclick="App.setTheme('light')">☀️ Claro</button>
+          </div>
+        </div>
+        <div class="color-row">
+          <label>Cor principal:</label>
+          <div class="color-swatches">
+            <div class="swatch" data-color="purple" onclick="App.setAccent('purple')" title="Roxo" style="background:#6c63ff"></div>
+            <div class="swatch" data-color="blue" onclick="App.setAccent('blue')" title="Azul" style="background:#3b82f6"></div>
+            <div class="swatch" data-color="green" onclick="App.setAccent('green')" title="Verde" style="background:#10b981"></div>
+            <div class="swatch" data-color="orange" onclick="App.setAccent('orange')" title="Laranja" style="background:#f59e0b"></div>
+            <div class="swatch" data-color="pink" onclick="App.setAccent('pink')" title="Rosa" style="background:#ec4899"></div>
+            <div class="swatch" data-color="cyan" onclick="App.setAccent('cyan')" title="Ciano" style="background:#06b6d4"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card settings-section">
+        <h3><i class="fas fa-bell"></i> Notificações</h3>
+        <div class="setting-row">
+          <span>Notificações Push</span>
+          <label class="switch">
+            <input type="checkbox" id="set-push" onchange="App.saveSetting('push',this.checked)">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <span>Efeitos sonoros</span>
+          <label class="switch">
+            <input type="checkbox" id="set-sounds" checked onchange="App.saveSetting('sounds',this.checked)">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <span>Leitura por voz (TTS)</span>
+          <label class="switch">
+            <input type="checkbox" id="set-tts" onchange="App.saveSetting('tts',this.checked)">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="glass-card settings-section">
+        <h3><i class="fas fa-database"></i> Dados</h3>
+        <button class="btn-secondary" onclick="App.syncData()"><i class="fas fa-sync"></i> Sincronizar</button>
+        <button class="btn-secondary" onclick="App.exportBackup()"><i class="fas fa-download"></i> Exportar Backup</button>
+        <button class="btn-secondary" onclick="document.getElementById('import-file').click()"><i class="fas fa-upload"></i> Importar Backup</button>
+        <input type="file" id="import-file" accept=".json" class="hidden" onchange="App.importBackup(event)">
+      </div>
+
+      <div class="glass-card settings-section">
+        <h3><i class="fas fa-user-shield"></i> Conta</h3>
+        <button class="btn-danger" onclick="App.logout()"><i class="fas fa-sign-out-alt"></i> Sair da Conta</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- =========================================================
+     MODAIS
+     ========================================================= -->
+
+<!-- Modal Disciplina -->
+<div id="modal-discipline" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modal-discipline-title">Nova Disciplina</h3>
+      <button onclick="App.closeModal('modal-discipline')"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="disc-edit-id">
+    <div class="form-group">
+      <label>Nome da Disciplina</label>
+      <input type="text" id="disc-name" placeholder="Ex: Matemática">
+    </div>
+    <div class="form-group">
+      <label>Cor</label>
+      <input type="color" id="disc-color" value="#6c63ff">
+    </div>
+    <div class="form-group">
+      <label>Ícone (emoji)</label>
+      <input type="text" id="disc-icon" placeholder="📚" maxlength="2">
+    </div>
+    <button class="btn-primary" onclick="App.saveDiscipline()">Salvar</button>
+  </div>
+</div>
+
+<!-- Modal Flashcard -->
+<div id="modal-flashcard" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modal-flashcard-title">Novo Flashcard</h3>
+      <button onclick="App.closeModal('modal-flashcard')"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="fc-edit-id">
+    <div class="form-group">
+      <label>Disciplina</label>
+      <select id="fc-discipline"></select>
+    </div>
+    <div class="form-group">
+      <label>Assunto</label>
+      <input type="text" id="fc-subject" placeholder="Ex: Equações do 2º grau">
+    </div>
+    <div class="form-group">
+      <label>Pergunta</label>
+      <textarea id="fc-question" rows="3" placeholder="Escreva a pergunta..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Resposta</label>
+      <textarea id="fc-answer" rows="3" placeholder="Escreva a resposta..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Dificuldade</label>
+      <select id="fc-difficulty">
+        <option value="facil">Fácil</option>
+        <option value="medio" selected>Médio</option>
+        <option value="dificil">Difícil</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Tags (separadas por vírgula)</label>
+      <input type="text" id="fc-tags" placeholder="tag1, tag2">
+    </div>
+    <button class="btn-primary" onclick="App.saveFlashcard()">Salvar</button>
+  </div>
+</div>
+
+<!-- Modal Quiz -->
+<div id="modal-quiz" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modal-quiz-title">Novo Quiz</h3>
+      <button onclick="App.closeModal('modal-quiz')"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="qz-edit-id">
+    <div class="form-group">
+      <label>Disciplina</label>
+      <select id="qz-discipline"></select>
+    </div>
+    <div class="form-group">
+      <label>Assunto</label>
+      <input type="text" id="qz-subject" placeholder="Ex: Funções">
+    </div>
+    <div class="form-group">
+      <label>Pergunta</label>
+      <textarea id="qz-question" rows="3" placeholder="Escreva a pergunta..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Opção Correta (A)</label>
+      <input type="text" id="qz-opt-a" placeholder="Resposta correta">
+    </div>
+    <div class="form-group">
+      <label>Opção Errada (B)</label>
+      <input type="text" id="qz-opt-b" placeholder="Distrator 1">
+    </div>
+    <div class="form-group">
+      <label>Opção Errada (C)</label>
+      <input type="text" id="qz-opt-c" placeholder="Distrator 2">
+    </div>
+    <div class="form-group">
+      <label>Opção Errada (D)</label>
+      <input type="text" id="qz-opt-d" placeholder="Distrator 3">
+    </div>
+    <div class="form-group">
+      <label>Dificuldade</label>
+      <select id="qz-difficulty">
+        <option value="facil">Fácil</option>
+        <option value="medio" selected>Médio</option>
+        <option value="dificil">Difícil</option>
+      </select>
+    </div>
+    <button class="btn-primary" onclick="App.saveQuiz()">Salvar</button>
+  </div>
+</div>
+
+<!-- Modal Anotação -->
+<div id="modal-note" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modal-note-title">Nova Anotação</h3>
+      <button onclick="App.closeModal('modal-note')"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="note-edit-id">
+    <div class="form-group">
+      <label>Disciplina</label>
+      <select id="note-discipline"></select>
+    </div>
+    <div class="form-group">
+      <label>Título</label>
+      <input type="text" id="note-title-input" placeholder="Título da anotação">
+    </div>
+    <div class="form-group">
+      <label>Conteúdo</label>
+      <textarea id="note-content" rows="6" placeholder="Escreva suas anotações..."></textarea>
+    </div>
+    <button class="btn-primary" onclick="App.saveNote()">Salvar</button>
+  </div>
+</div>
+
+<!-- Modal Tarefa -->
+<div id="modal-task" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modal-task-title">Nova Tarefa</h3>
+      <button onclick="App.closeModal('modal-task')"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="task-edit-id">
+    <div class="form-group">
+      <label>Nome da Tarefa</label>
+      <input type="text" id="task-name" placeholder="Ex: Estudar Cálculo">
+    </div>
+    <div class="form-group">
+      <label>Tipo</label>
+      <select id="task-type">
+        <option value="estudo">Estudo</option>
+        <option value="prova">Prova</option>
+        <option value="trabalho">Trabalho</option>
+        <option value="revisao">Revisão</option>
+        <option value="outro">Outro</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Disciplina</label>
+      <select id="task-discipline"></select>
+    </div>
+    <div class="form-group">
+      <label>Data</label>
+      <input type="date" id="task-date">
+    </div>
+    <div class="form-group">
+      <label>Hora</label>
+      <input type="time" id="task-time">
+    </div>
+    <div class="form-group">
+      <label>Assuntos (ex: MRP, PCP, Estoque)</label>
+      <input type="text" id="task-subjects" placeholder="Assuntos a estudar para esta tarefa/prova">
+    </div>
+    <div class="form-group">
+      <label>Urgência</label>
+      <select id="task-urgency">
+        <option value="baixa">Baixa (verde)</option>
+        <option value="media" selected>Média (amarelo)</option>
+        <option value="urgente">Urgente (vermelho)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Observações</label>
+      <textarea id="task-notes" rows="2" placeholder="Detalhes extras..."></textarea>
+    </div>
+    <button class="btn-primary" onclick="App.saveTask()">Salvar Tarefa</button>
+  </div>
+</div>
+
+<!-- Toast de notificação -->
+<div id="toast" class="toast hidden"></div>
+
+<!-- Áudio -->
+<audio id="snd-success" preload="auto">
+  <source src="https://www.soundjay.com/buttons/sounds/button-3.mp3" type="audio/mpeg">
+</audio>
+<audio id="snd-error" preload="auto">
+  <source src="https://www.soundjay.com/buttons/sounds/button-10.mp3" type="audio/mpeg">
+</audio>
+<audio id="snd-finish" preload="auto">
+  <source src="https://www.soundjay.com/bell/sounds/bell-ringing-05.mp3" type="audio/mpeg">
+</audio>
+
+<script src="js/script.js"></script>
+</body>
+</html>
